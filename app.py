@@ -34,29 +34,30 @@ st.markdown(
     --grad: linear-gradient(120deg, #8B5CF6 0%, #5B8DEF 55%, #22D3EE 100%);
 }
 
-html, body, .stApp, [class*="st-"], button, input, select {
+/* Preserve Streamlit native controls and icon fonts. */
+.hero-title, .hero-sub, .glass, .brand, .team-card, .result, .tip, .form-section {
     font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
 }
-
-/* hide default chrome but KEEP the sidebar toggle working */
-#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] { display: none; }
 header[data-testid="stHeader"] { background: transparent; }
 
-/* always show the sidebar toggle buttons and match the theme */
-[data-testid="stSidebarCollapseButton"] button,
+/* Do not hide the toolbar or override native sidebar positioning. */
+[data-testid="stSidebarCollapseButton"],
+[data-testid="stSidebarCollapsedControl"],
 [data-testid="stExpandSidebarButton"],
-[data-testid="stSidebarCollapsedControl"] {
+[data-testid="collapsedControl"] {
     opacity: 1 !important;
     visibility: visible !important;
+    color: #EDEFFF !important;
 }
-[data-testid="stSidebarCollapseButton"] svg,
-[data-testid="stExpandSidebarButton"] svg,
-[data-testid="stSidebarCollapsedControl"] svg {
-    color: var(--text) !important;
-    fill: var(--text) !important;
+[data-testid="stSidebarCollapseButton"] button,
+[data-testid="stSidebarCollapsedControl"] button,
+[data-testid="stExpandSidebarButton"] button,
+[data-testid="collapsedControl"] button {
+    color: #EDEFFF !important;
+    background-color: #252044 !important;
+    border-radius: 8px;
 }
-
-.block-container { padding-top: 2.2rem; padding-bottom: 4rem; max-width: 1120px; }
+.block-container { padding-top: 4.5rem; padding-bottom: 4rem; max-width: 1120px; }
 
 /* aurora background */
 .stApp {
@@ -71,11 +72,11 @@ header[data-testid="stHeader"] { background: transparent; }
 
 /* ---------- sidebar ---------- */
 [data-testid="stSidebar"] {
-    background: rgba(12,13,36,.72);
-    backdrop-filter: blur(18px);
+    background: #10112B;
     border-right: 1px solid var(--edge);
 }
-[data-testid="stSidebar"] * { color: var(--text); }
+[data-testid="stSidebar"] .brand,
+[data-testid="stSidebar"] [role="radiogroup"] label p { color: var(--text); }
 [data-testid="stSidebar"] hr { border-color: var(--edge); }
 
 .brand { display: flex; align-items: center; gap: 12px; }
@@ -97,7 +98,7 @@ header[data-testid="stHeader"] { background: transparent; }
     background: linear-gradient(120deg, rgba(139,92,246,.35), rgba(34,211,238,.18));
     border-color: rgba(139,92,246,.55);
 }
-[data-testid="stSidebar"] [role="radiogroup"] label > div:first-child { display: none; }
+/* Keep native radio indicators for accessible navigation. */
 
 /* ---------- headings ---------- */
 .hero-title {
@@ -238,11 +239,13 @@ div.stButton > button:focus-visible, [data-testid="stFormSubmitButton"] > button
 .tip b { color: #FFFFFF; }
 
 /* ---------- team (three equal cards) ---------- */
-.team-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.team-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 16px; }
+.about-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.about-grid .glass { box-sizing: border-box; }
 .team-card {
     display: flex; flex-direction: column; align-items: center; text-align: center;
     background: var(--glass); border: 1px solid var(--edge); border-radius: 22px;
-    padding: 30px 24px; min-height: 320px; backdrop-filter: blur(14px);
+    padding: 30px 20px; min-height: 350px; min-width: 0; box-sizing: border-box; overflow-wrap: anywhere; backdrop-filter: blur(14px);
     box-shadow: 0 10px 40px rgba(0,0,0,.25);
 }
 .avatar-lg {
@@ -258,14 +261,18 @@ div.stButton > button:focus-visible, [data-testid="stFormSubmitButton"] > button
 .lead-name { font-size: 20px; font-weight: 800; letter-spacing: -.02em; margin: 12px 0 8px; }
 .team-card p { color: var(--muted); font-size: 14.5px; line-height: 1.6; margin: 0 0 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.team-card .chips { margin-top: auto; justify-content: center; }
+.team-card .chips { margin-top: auto; justify-content: center; align-content: start; min-height: 70px; }
+.team-card .lead-name { min-height: 3em; display: grid; place-items: center; }
+.team-card .avatar-lg { flex-shrink: 0; }
+.team-card .lead-role { text-align: center; }
 .chip {
     padding: 6px 12px; border-radius: 10px; font-size: 13px; font-weight: 500;
     background: var(--glass-strong); border: 1px solid var(--edge); color: #D6D9F7;
 }
 
 @media (max-width: 760px) {
-    .team-grid { grid-template-columns: 1fr; }
+    .block-container { padding-top: 4rem; padding-left: 1rem; padding-right: 1rem; }
+    .team-grid, .about-grid { grid-template-columns: 1fr; }
     .hero-title { font-size: 34px; }
     .result { grid-template-columns: 1fr; justify-items: center; text-align: center; }
     .flow { grid-template-columns: 1fr; }
@@ -609,15 +616,13 @@ elif page == "About":
         "A machine learning app that flags customers who may cancel, so a team can step in before they do.",
     )
 
-    c1, c2 = st.columns(2)
-    c1.markdown(
-        '<div class="glass"><h4>Built with</h4>'
-        "<p>Python, Streamlit, Pandas and Scikit-learn.</p></div>",
-        unsafe_allow_html=True,
-    )
-    c2.markdown(
-        '<div class="glass"><h4>Goal</h4>'
-        "<p>Spot likely churn early and help businesses keep more of their customers.</p></div>",
+    st.markdown(
+        '<div class="about-grid">'
+        '<div class="glass"><h4>Technology Stack</h4>'
+        '<p>Built using Python, Streamlit, Pandas and Scikit-learn for customer churn prediction.</p></div>'
+        '<div class="glass"><h4>Project Objective</h4>'
+        '<p>Identify customers at risk of leaving and help businesses improve customer retention.</p></div>'
+        '</div>',
         unsafe_allow_html=True,
     )
 
@@ -631,23 +636,22 @@ elif page == "About":
             "S",
             "Sandeep Kumar Yadav",
             "Lead Developer",
-            "Led the project from idea to working app. Designed the ML pipeline, "
-            "trained the churn model and built the Streamlit interface.",
-            ["Machine learning", "Model training", "Streamlit app"],
+            "Led project development, designed the machine learning pipeline, and built the customer churn prediction interface.",
+            ["ML pipeline", "Model training", "Streamlit"],
         ),
         (
             "A",
             "Aditya Yadav",
             "Developer",
-            "Worked on data preparation and testing the model's predictions.",
-            ["Data prep", "Testing"],
+            "Contributed to project development through data preparation, model prediction testing, and evaluation of prediction results.",
+            ["Data preparation", "Model testing", "Evaluation"],
         ),
         (
             "A",
             "Abhinav Yadav",
             "Developer",
-            "Worked on interface testing, documentation and project support.",
-            ["UI testing", "Documentation"],
+            "Contributed to project development through interface testing, technical documentation, and support for the application.",
+            ["UI testing", "Documentation", "Project support"],
         ),
     ]
 
