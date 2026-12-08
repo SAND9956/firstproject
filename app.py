@@ -1,511 +1,667 @@
 import streamlit as st
 import pickle
+import numpy as np
 import pandas as pd
-import mysql.connector
-
 
 # --------------------------------------------------
-# MySQL Connection
+# PAGE CONFIGURATION
 # --------------------------------------------------
-def get_connection():
-    return mysql.connector.connect(
-        host="localhost",
-        user="churn_app",
-        password="Churn@12345",
-        database="customer_churn_db"
-    )
-
-
-# --------------------------------------------------
-# Load Trained Model
-# --------------------------------------------------
-with open("models/churn_model.pkl", "rb") as f:
-    model = pickle.load(f)
-
-
-# --------------------------------------------------
-# Customer Prediction Form
-# --------------------------------------------------
-st.title("AI-Based Customer Churn Prediction System")
-st.write("Enter Customer Details")
-
-gender = st.selectbox("Gender", ["Male", "Female"])
-SeniorCitizen = st.selectbox("Senior Citizen", [0, 1])
-Partner = st.selectbox("Partner", ["Yes", "No"])
-Dependents = st.selectbox("Dependents", ["Yes", "No"])
-tenure = st.number_input("Tenure", min_value=0, max_value=100, value=12, key="tenure_input")
-
-PhoneService = st.selectbox("Phone Service", ["Yes", "No"])
-MultipleLines = st.selectbox("Multiple Lines", ["Yes", "No", "No phone service"])
-InternetService = st.selectbox("Internet Service", ["DSL", "Fiber optic", "No"])
-OnlineSecurity = st.selectbox("Online Security", ["Yes", "No", "No internet service"])
-OnlineBackup = st.selectbox("Online Backup", ["Yes", "No", "No internet service"])
-DeviceProtection = st.selectbox("Device Protection", ["Yes", "No", "No internet service"])
-TechSupport = st.selectbox("Tech Support", ["Yes", "No", "No internet service"])
-StreamingTV = st.selectbox("Streaming TV", ["Yes", "No", "No internet service"])
-StreamingMovies = st.selectbox("Streaming Movies", ["Yes", "No", "No internet service"])
-
-Contract = st.selectbox("Contract", ["Month-to-month", "One year", "Two year"])
-PaperlessBilling = st.selectbox("Paperless Billing", ["Yes", "No"])
-
-PaymentMethod = st.selectbox(
-    "Payment Method",
-    [
-        "Electronic check",
-        "Mailed check",
-        "Bank transfer (automatic)",
-        "Credit card (automatic)"
-    ]
+st.set_page_config(
+    page_title="Churn Radar",
+    page_icon="✨",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-MonthlyCharges = st.number_input(
-    "Monthly Charges",
-    min_value=0.0,
-    value=50.0,
-    key="monthly_charges_input"
+# --------------------------------------------------
+# AESTHETIC THEME: dark aurora + glass cards (pure CSS)
+# --------------------------------------------------
+st.markdown(
+    """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --bg: #0A0B1E;
+    --text: #EDEFFF;
+    --muted: #9AA0C8;
+    --glass: rgba(255,255,255,.045);
+    --glass-strong: rgba(255,255,255,.075);
+    --edge: rgba(255,255,255,.10);
+    --violet: #8B5CF6;
+    --cyan: #22D3EE;
+    --pink: #F472B6;
+    --grad: linear-gradient(120deg, #8B5CF6 0%, #5B8DEF 55%, #22D3EE 100%);
+}
+
+html, body, .stApp, [class*="st-"], button, input, select {
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+/* hide default chrome but KEEP the sidebar toggle working */
+#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] { display: none; }
+header[data-testid="stHeader"] { background: transparent; }
+
+/* always show the sidebar toggle buttons and match the theme */
+[data-testid="stSidebarCollapseButton"] button,
+[data-testid="stExpandSidebarButton"],
+[data-testid="stSidebarCollapsedControl"] {
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+[data-testid="stSidebarCollapseButton"] svg,
+[data-testid="stExpandSidebarButton"] svg,
+[data-testid="stSidebarCollapsedControl"] svg {
+    color: var(--text) !important;
+    fill: var(--text) !important;
+}
+
+.block-container { padding-top: 2.2rem; padding-bottom: 4rem; max-width: 1120px; }
+
+/* aurora background */
+.stApp {
+    color: var(--text);
+    background:
+        radial-gradient(900px 520px at 8% -8%,  rgba(139,92,246,.38), transparent 60%),
+        radial-gradient(800px 520px at 100% 6%, rgba(34,211,238,.22), transparent 60%),
+        radial-gradient(900px 600px at 55% 108%, rgba(244,114,182,.18), transparent 60%),
+        var(--bg);
+    background-attachment: fixed;
+}
+
+/* ---------- sidebar ---------- */
+[data-testid="stSidebar"] {
+    background: rgba(12,13,36,.72);
+    backdrop-filter: blur(18px);
+    border-right: 1px solid var(--edge);
+}
+[data-testid="stSidebar"] * { color: var(--text); }
+[data-testid="stSidebar"] hr { border-color: var(--edge); }
+
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-dot {
+    width: 38px; height: 38px; border-radius: 12px; background: var(--grad);
+    display: grid; place-items: center; font-size: 19px;
+    box-shadow: 0 6px 24px rgba(139,92,246,.55);
+}
+.brand-name { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+.brand-sub  { font-size: 12.5px; color: var(--muted); }
+
+[data-testid="stSidebar"] [role="radiogroup"] { gap: 6px; }
+[data-testid="stSidebar"] [role="radiogroup"] label {
+    padding: 11px 16px; border-radius: 12px; width: 100%;
+    border: 1px solid transparent; transition: all .18s;
+}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover { background: var(--glass-strong); }
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
+    background: linear-gradient(120deg, rgba(139,92,246,.35), rgba(34,211,238,.18));
+    border-color: rgba(139,92,246,.55);
+}
+[data-testid="stSidebar"] [role="radiogroup"] label > div:first-child { display: none; }
+
+/* ---------- headings ---------- */
+.hero-title {
+    font-size: 46px; line-height: 1.08; font-weight: 800; letter-spacing: -.035em; margin: 0;
+    background: linear-gradient(120deg, #FFFFFF 10%, #C4B5FD 55%, #67E8F9 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.hero-sub { color: var(--muted); font-size: 17px; line-height: 1.6; margin: 14px 0 28px; max-width: 60ch; }
+h2, h3 { color: var(--text) !important; letter-spacing: -.02em; }
+
+/* ---------- glass cards ---------- */
+.glass {
+    background: var(--glass);
+    border: 1px solid var(--edge);
+    border-radius: 20px;
+    padding: 24px 26px;
+    backdrop-filter: blur(14px);
+    box-shadow: 0 10px 40px rgba(0,0,0,.25);
+    height: 100%;
+}
+.glass h4 { margin: 0 0 8px; font-size: 17px; font-weight: 700; color: var(--text); }
+.glass p  { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+
+.stat-label { color: var(--muted); font-size: 13.5px; }
+.stat-value { font-size: 26px; font-weight: 800; margin-top: 4px; letter-spacing: -.02em; }
+.glow-dot {
+    display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    background: #34D399; box-shadow: 0 0 12px #34D399; margin-right: 8px;
+}
+
+.flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.flow-icon {
+    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+    font-size: 20px; margin-bottom: 14px;
+    background: linear-gradient(135deg, rgba(139,92,246,.35), rgba(34,211,238,.2));
+    border: 1px solid var(--edge);
+}
+
+/* ---------- form ---------- */
+[data-testid="stForm"] {
+    background: var(--glass);
+    border: 1px solid var(--edge);
+    border-radius: 24px;
+    padding: 30px 32px;
+    backdrop-filter: blur(14px);
+    box-shadow: 0 10px 40px rgba(0,0,0,.25);
+}
+[data-testid="stForm"] label p { color: #CDD1F5; font-weight: 500; font-size: 13.5px; }
+
+.form-section { display: flex; align-items: center; gap: 12px; margin: 4px 0 4px; }
+.form-section .ico {
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    background: linear-gradient(135deg, rgba(139,92,246,.4), rgba(34,211,238,.22));
+    border: 1px solid var(--edge); font-size: 16px;
+}
+.form-section .t { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.form-hint { color: var(--muted); font-size: 13.5px; margin: 0 0 14px 46px; }
+
+[data-baseweb="select"] > div,
+[data-baseweb="input"] > div,
+[data-testid="stNumberInput"] input {
+    background: rgba(255,255,255,.05) !important;
+    border: 1px solid var(--edge) !important;
+    border-radius: 12px !important;
+    color: var(--text) !important;
+    transition: border-color .15s, box-shadow .15s;
+}
+[data-baseweb="select"] > div:hover,
+[data-baseweb="input"] > div:hover { border-color: rgba(139,92,246,.6) !important; }
+[data-baseweb="select"] > div:focus-within,
+[data-baseweb="input"] > div:focus-within {
+    border-color: var(--violet) !important;
+    box-shadow: 0 0 0 3px rgba(139,92,246,.28) !important;
+}
+[data-baseweb="select"] svg { fill: var(--muted); }
+
+/* dropdown menu */
+div[data-baseweb="popover"] > div, ul[role="listbox"] {
+    background: #14163A !important;
+    border: 1px solid var(--edge); border-radius: 12px;
+}
+li[role="option"] { color: var(--text) !important; }
+li[role="option"]:hover, li[aria-selected="true"] { background: rgba(139,92,246,.28) !important; }
+
+hr { border-color: var(--edge) !important; }
+
+/* ---------- buttons ---------- */
+div.stButton > button, [data-testid="stFormSubmitButton"] > button {
+    background: var(--grad); color: #fff; border: none;
+    border-radius: 14px; padding: 14px 30px; font-weight: 700; font-size: 15.5px;
+    box-shadow: 0 8px 28px rgba(99,102,241,.45);
+    transition: transform .15s, box-shadow .15s, filter .15s;
+}
+div.stButton > button:hover, [data-testid="stFormSubmitButton"] > button:hover {
+    color: #fff; transform: translateY(-2px); filter: brightness(1.08);
+    box-shadow: 0 12px 34px rgba(99,102,241,.6);
+}
+div.stButton > button:focus-visible, [data-testid="stFormSubmitButton"] > button:focus-visible {
+    outline: 3px solid rgba(34,211,238,.6); outline-offset: 3px;
+}
+
+/* ---------- result ---------- */
+.result {
+    display: grid; grid-template-columns: 250px 1fr; gap: 34px; align-items: center;
+    background: var(--glass); border: 1px solid var(--edge);
+    border-radius: 24px; padding: 32px 36px; margin-top: 8px;
+    backdrop-filter: blur(14px); box-shadow: 0 10px 40px rgba(0,0,0,.25);
+}
+.gauge {
+    width: 220px; height: 220px; border-radius: 50%;
+    display: grid; place-items: center;
+    animation: sweep .9s ease-out;
+}
+.gauge-inner {
+    width: 166px; height: 166px; border-radius: 50%; background: #0F1030;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: inset 0 0 30px rgba(0,0,0,.5);
+}
+.gauge-num { font-size: 42px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
+.gauge-cap { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+
+@keyframes sweep { from { transform: rotate(-90deg); opacity: 0; } to { transform: rotate(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gauge { animation: none; } }
+
+.badge { display: inline-block; padding: 6px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 700; border: 1px solid; }
+.badge.low  { background: rgba(52,211,153,.14);  color: #6EE7B7; border-color: rgba(52,211,153,.4); }
+.badge.mid  { background: rgba(251,191,36,.14);  color: #FCD34D; border-color: rgba(251,191,36,.4); }
+.badge.high { background: rgba(251,113,133,.14); color: #FDA4AF; border-color: rgba(251,113,133,.45); }
+
+.verdict { font-size: 30px; font-weight: 800; margin: 14px 0 8px; letter-spacing: -.025em; }
+.verdict-sub { color: var(--muted); font-size: 15.5px; line-height: 1.6; max-width: 50ch; }
+
+.tip {
+    background: var(--glass); border: 1px solid var(--edge); border-left: 3px solid var(--cyan);
+    border-radius: 14px; padding: 15px 20px; margin-bottom: 12px;
+    color: #D6D9F7; font-size: 15px; line-height: 1.55;
+}
+.tip b { color: #FFFFFF; }
+
+/* ---------- team (three equal cards) ---------- */
+.team-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.team-card {
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    background: var(--glass); border: 1px solid var(--edge); border-radius: 22px;
+    padding: 30px 24px; min-height: 320px; backdrop-filter: blur(14px);
+    box-shadow: 0 10px 40px rgba(0,0,0,.25);
+}
+.avatar-lg {
+    width: 96px; height: 96px; border-radius: 50%; background: var(--grad);
+    display: grid; place-items: center; font-size: 36px; font-weight: 800; color: #fff;
+    margin-bottom: 16px;
+    box-shadow: 0 0 0 6px rgba(255,255,255,.07), 0 10px 36px rgba(139,92,246,.6);
+}
+.lead-role {
+    display: inline-block; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    background: rgba(139,92,246,.2); color: #DDD6FE; border: 1px solid rgba(139,92,246,.6);
+}
+.lead-name { font-size: 20px; font-weight: 800; letter-spacing: -.02em; margin: 12px 0 8px; }
+.team-card p { color: var(--muted); font-size: 14.5px; line-height: 1.6; margin: 0 0 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-card .chips { margin-top: auto; justify-content: center; }
+.chip {
+    padding: 6px 12px; border-radius: 10px; font-size: 13px; font-weight: 500;
+    background: var(--glass-strong); border: 1px solid var(--edge); color: #D6D9F7;
+}
+
+@media (max-width: 760px) {
+    .team-grid { grid-template-columns: 1fr; }
+    .hero-title { font-size: 34px; }
+    .result { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+    .flow { grid-template-columns: 1fr; }
+}
+</style>
+""",
+    unsafe_allow_html=True,
 )
 
-TotalCharges = st.number_input(
-    "Total Charges",
-    min_value=0.0,
-    value=600.0,
-    key="total_charges_input"
-)
+# --------------------------------------------------
+# LOAD MODEL
+# --------------------------------------------------
+@st.cache_resource
+def load_model():
+    with open("models/churn_model.pkl", "rb") as f:
+        return pickle.load(f)
 
 
-if st.button("Predict Churn", key="predict_churn_btn"):
+model = load_model()
 
-    # Feature Engineering
-    TotalServices = sum([
-        PhoneService == "Yes",
-        MultipleLines == "Yes",
-        OnlineSecurity == "Yes",
-        OnlineBackup == "Yes",
-        DeviceProtection == "Yes",
-        TechSupport == "Yes",
-        StreamingTV == "Yes",
-        StreamingMovies == "Yes"
-    ])
 
-    HasInternet = int(InternetService != "No")
-    HasContract = int(Contract != "Month-to-month")
-
-    AverageMonthlyValue = TotalCharges / max(tenure, 1)
-
-    TenureGroup = (
-        "New" if tenure <= 12
-        else "Medium" if tenure <= 36
-        else "Long"
-    )
-
-    MonthlyChargePerService = MonthlyCharges / max(TotalServices, 1)
-
-    # Customer DataFrame
-    customer = pd.DataFrame([{
-        "gender": gender,
-        "SeniorCitizen": SeniorCitizen,
-        "Partner": Partner,
-        "Dependents": Dependents,
-        "tenure": tenure,
-        "PhoneService": PhoneService,
-        "MultipleLines": MultipleLines,
-        "InternetService": InternetService,
-        "OnlineSecurity": OnlineSecurity,
-        "OnlineBackup": OnlineBackup,
-        "DeviceProtection": DeviceProtection,
-        "TechSupport": TechSupport,
-        "StreamingTV": StreamingTV,
-        "StreamingMovies": StreamingMovies,
-        "Contract": Contract,
-        "PaperlessBilling": PaperlessBilling,
-        "PaymentMethod": PaymentMethod,
-        "MonthlyCharges": MonthlyCharges,
-        "TotalCharges": TotalCharges,
-        "TotalServices": TotalServices,
-        "HasInternet": HasInternet,
-        "HasContract": HasContract,
-        "AverageMonthlyValue": AverageMonthlyValue,
-        "TenureGroup": TenureGroup,
-        "MonthlyChargePerService": MonthlyChargePerService
-    }])
-
-    # Prediction
-    prediction = model.predict(customer)[0]
-
-    probability = (
-        float(model.predict_proba(customer)[0][1])
-        if hasattr(model, "predict_proba")
-        else 0.0
-    )
-
-    # Display Result
-    st.subheader("Prediction Result")
-
-    if prediction == 1:
-        st.error("Customer is likely to Churn")
-    else:
-        st.success("Customer is likely to Stay")
-
-    st.metric("Churn Probability", f"{probability * 100:.2f}%")
-
-    # Save Prediction in MySQL
-    conn = None
-    cursor = None
-
+def top_factors(model, n=8):
+    """Return the model's top global feature importances, or None if unavailable."""
     try:
-        conn = get_connection()
-        cursor = conn.cursor()
-
-        query = """
-        INSERT INTO customer_predictions (
-            gender, SeniorCitizen, Partner, Dependents, tenure,
-            PhoneService, MultipleLines, InternetService,
-            OnlineSecurity, OnlineBackup, DeviceProtection,
-            TechSupport, StreamingTV, StreamingMovies,
-            Contract, PaperlessBilling, PaymentMethod,
-            MonthlyCharges, TotalCharges, TotalServices,
-            HasInternet, HasContract, AverageMonthlyValue,
-            TenureGroup, MonthlyChargePerService,
-            predicted_churn, churn_probability
-        )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
-                %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        """
-
-        values = (
-            gender, SeniorCitizen, Partner, Dependents, tenure,
-            PhoneService, MultipleLines, InternetService,
-            OnlineSecurity, OnlineBackup, DeviceProtection,
-            TechSupport, StreamingTV, StreamingMovies,
-            Contract, PaperlessBilling, PaymentMethod,
-            MonthlyCharges, TotalCharges, TotalServices,
-            HasInternet, HasContract, AverageMonthlyValue,
-            TenureGroup, MonthlyChargePerService,
-            int(prediction), probability * 100
-        )
-
-        cursor.execute(query, values)
-        conn.commit()
-
-        st.success("Customer prediction saved in MySQL!")
-
-    except Exception as e:
-        st.error(f"Database Error: {e}")
-
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None and conn.is_connected():
-            conn.close()
-
-
-# --------------------------------------------------
-# Customer Analytics Dashboard
-# --------------------------------------------------
-st.divider()
-st.header("Customer Analytics Dashboard")
-
-try:
-    conn = get_connection()
-    df = pd.read_sql("SELECT * FROM customer_predictions", conn)
-    conn.close()
-
-    total_customers = len(df)
-    churn_customers = (df["predicted_churn"] == 1).sum()
-    stay_customers = (df["predicted_churn"] == 0).sum()
-
-    col1, col2, col3 = st.columns(3)
-    col1.metric("Total Customers", total_customers)
-    col2.metric("Churn Customers", churn_customers)
-    col3.metric("Customers Staying", stay_customers)
-
-    st.subheader("Churn vs Stay")
-
-    chart_data = pd.DataFrame({
-        "Customer Status": ["Churn", "Stay"],
-        "Count": [churn_customers, stay_customers]
-    })
-
-    st.bar_chart(chart_data.set_index("Customer Status"))
-
-    st.subheader("Customer Prediction Records")
-    st.dataframe(df, use_container_width=True)
-
-except Exception as e:
-    st.error(f"Dashboard Error: {e}")
-
-
-# --------------------------------------------------
-# Customer Retention Recommendations
-# --------------------------------------------------
-st.divider()
-st.header("Customer Retention Recommendations")
-
-try:
-    conn = get_connection()
-
-    high_risk_df = pd.read_sql(
-        """
-        SELECT * FROM customer_predictions
-        WHERE churn_probability >= 50
-        ORDER BY churn_probability DESC
-        """,
-        conn
-    )
-
-    conn.close()
-
-    if not high_risk_df.empty:
-        st.subheader("High Risk Customers")
-        st.dataframe(high_risk_df, use_container_width=True)
-
-        st.subheader("Retention Suggestions")
-
-        for _, customer_row in high_risk_df.iterrows():
-            st.write(f"Customer ID: {customer_row['id']}")
-            st.warning(
-                "Offer a suitable discount, review the customer's plan, "
-                "and contact the customer to understand their concerns."
-            )
-    else:
-        st.success("No high-risk customers found!")
-
-except Exception as e:
-    st.error(f"Retention Error: {e}")
-
-
-# --------------------------------------------------
-# Customer Churn Risk Analysis
-# --------------------------------------------------
-st.divider()
-st.header("Customer Churn Risk Analysis")
-
-try:
-    conn = get_connection()
-
-    risk_df = pd.read_sql(
-        "SELECT id, churn_probability FROM customer_predictions",
-        conn
-    )
-
-    conn.close()
-
-    if not risk_df.empty:
-        risk_df["Risk Level"] = pd.cut(
-            risk_df["churn_probability"],
-            bins=[-1, 30, 60, 100],
-            labels=["Low Risk", "Medium Risk", "High Risk"]
-        )
-
-        st.subheader("Risk Distribution")
-        st.bar_chart(risk_df["Risk Level"].value_counts())
-        st.dataframe(risk_df, use_container_width=True)
-    else:
-        st.info("No customer records available for risk analysis.")
-
-except Exception as e:
-    st.error(f"Risk Analysis Error: {e}")
-
-
-# --------------------------------------------------
-# Customer Segmentation
-# --------------------------------------------------
-st.divider()
-st.header("Customer Segmentation")
-
-try:
-    conn = get_connection()
-
-    segment_df = pd.read_sql(
-        """
-        SELECT id, tenure, MonthlyCharges
-        FROM customer_predictions
-        """,
-        conn
-    )
-
-    conn.close()
-
-    if not segment_df.empty:
-        segment_df["Customer Segment"] = pd.cut(
-            segment_df["tenure"],
-            bins=[-1, 12, 36, 100],
-            labels=["New Customer", "Regular Customer", "Loyal Customer"]
-        )
-
-        st.subheader("Customer Segments")
-        st.bar_chart(segment_df["Customer Segment"].value_counts())
-        st.dataframe(segment_df, use_container_width=True)
-    else:
-        st.info("No customer records available for segmentation.")
-
-except Exception as e:
-    st.error(f"Segmentation Error: {e}")
-
-
-# --------------------------------------------------
-# Monthly Revenue Analysis
-# --------------------------------------------------
-st.divider()
-st.header("Monthly Revenue Analysis")
-
-try:
-    conn = get_connection()
-
-    revenue_df = pd.read_sql(
-        """
-        SELECT MonthlyCharges, predicted_churn
-        FROM customer_predictions
-        """,
-        conn
-    )
-
-    conn.close()
-
-    if not revenue_df.empty:
-        total_revenue = revenue_df["MonthlyCharges"].sum()
-
-        churn_revenue = revenue_df.loc[
-            revenue_df["predicted_churn"] == 1,
-            "MonthlyCharges"
-        ].sum()
-
-        col1, col2 = st.columns(2)
-        col1.metric("Total Monthly Revenue", f"₹{total_revenue:.2f}")
-        col2.metric("Revenue at Risk", f"₹{churn_revenue:.2f}")
-
-        st.subheader("Revenue by Customer Status")
-        revenue_by_status = (
-            revenue_df.groupby("predicted_churn")["MonthlyCharges"].sum()
-        )
-        st.bar_chart(revenue_by_status)
-    else:
-        st.info("No customer records available for revenue analysis.")
-
-except Exception as e:
-    st.error(f"Revenue Analysis Error: {e}")
-
-
-# --------------------------------------------------
-# Customer Insights & Visualization
-# --------------------------------------------------
-st.divider()
-st.header("Customer Insights & Visualization")
-
-try:
-    conn = get_connection()
-
-    insights_df = pd.read_sql(
-        """
-        SELECT tenure, MonthlyCharges, churn_probability
-        FROM customer_predictions
-        """,
-        conn
-    )
-
-    conn.close()
-
-    if not insights_df.empty:
-        st.subheader("Monthly Charges vs Tenure")
-        st.scatter_chart(
-            insights_df,
-            x="tenure",
-            y="MonthlyCharges"
-        )
-
-        st.subheader("Churn Probability Distribution")
-        st.bar_chart(insights_df["churn_probability"])
-    else:
-        st.info("No customer records available for insights.")
-
-except Exception as e:
-    st.error(f"Insights Error: {e}")
-
-
-# --------------------------------------------------
-# Customer Search System (only one copy)
-# --------------------------------------------------
-st.divider()
-st.header("Search Customer")
-
-customer_id = st.number_input(
-    "Enter Customer ID",
-    min_value=1,
-    step=1,
-    key="customer_search_id"
-)
-
-if st.button("Search Customer", key="search_customer_btn"):
-
-    conn = None
-    cursor = None
-
-    try:
-        conn = get_connection()
-        cursor = conn.cursor(dictionary=True)
-
-        cursor.execute(
-            "SELECT * FROM customer_predictions WHERE id = %s",
-            (int(customer_id),)
-        )
-
-        result = cursor.fetchone()
-
-        if result:
-            st.success("Customer Found!")
-            # Convert database values such as Decimal and datetime for display.
-            display_result = {
-                key: str(value) if value is not None else None
-                for key, value in result.items()
-            }
-            st.json(display_result)
+        est = model.steps[-1][1]
+        names = [x.split("__")[-1] for x in model[:-1].get_feature_names_out()]
+        if hasattr(est, "feature_importances_"):
+            vals = est.feature_importances_
+        elif hasattr(est, "coef_"):
+            vals = np.abs(est.coef_[0])
         else:
-            st.warning("Customer not found!")
-
-    except Exception as e:
-        st.error(f"Search Error: {e}")
-
-    finally:
-        if cursor is not None:
-            cursor.close()
-        if conn is not None and conn.is_connected():
-            conn.close()
+            return None
+        return pd.Series(vals, index=names).sort_values(ascending=False).head(n)
+    except Exception:
+        return None
 
 
 # --------------------------------------------------
-# Customer Prediction History
+# NAVIGATION
 # --------------------------------------------------
-st.divider()
-st.header("Customer Prediction History")
+PAGES = ["Overview", "Predict churn", "About"]
 
-try:
-    conn = get_connection()
+if "page" not in st.session_state:
+    st.session_state["page"] = PAGES[0]
 
-    history_df = pd.read_sql(
-        """
-        SELECT id, tenure, MonthlyCharges,
-               predicted_churn, churn_probability, created_at
-        FROM customer_predictions
-        ORDER BY created_at DESC
-        """,
-        conn
+
+def go_to(name: str):
+    st.session_state["page"] = name
+
+
+with st.sidebar:
+    st.markdown(
+        '<div class="brand"><div class="brand-dot">✨</div>'
+        '<div><div class="brand-name">Churn Radar</div>'
+        '<div class="brand-sub">Customer retention AI</div></div></div>',
+        unsafe_allow_html=True,
+    )
+    st.write("")
+    st.divider()
+    st.radio("Menu", PAGES, key="page", label_visibility="collapsed")
+    st.divider()
+    st.caption("Powered by a trained scikit-learn model.")
+
+page = st.session_state["page"]
+
+
+def hero(title: str, subtitle: str):
+    st.markdown(
+        f'<h1 class="hero-title">{title}</h1><p class="hero-sub">{subtitle}</p>',
+        unsafe_allow_html=True,
     )
 
-    conn.close()
 
-    if not history_df.empty:
-        st.dataframe(history_df, use_container_width=True)
+def section(icon: str, title: str, hint: str):
+    st.markdown(
+        f'<div class="form-section"><div class="ico">{icon}</div><div class="t">{title}</div></div>'
+        f'<div class="form-hint">{hint}</div>',
+        unsafe_allow_html=True,
+    )
 
-        st.download_button(
-            "Download Prediction History CSV",
-            data=history_df.to_csv(index=False).encode("utf-8"),
-            file_name="customer_prediction_history.csv",
-            mime="text/csv",
-            key="download_history_csv"
+
+# --------------------------------------------------
+# OVERVIEW
+# --------------------------------------------------
+if page == "Overview":
+    hero(
+        "Know who is about to leave, before they do.",
+        "Enter a customer's plan and billing details. The model estimates how likely "
+        "they are to cancel and suggests what to do about it.",
+    )
+
+    c1, c2, c3 = st.columns(3)
+    c1.markdown(
+        '<div class="glass"><div class="stat-label">Model status</div>'
+        '<div class="stat-value"><span class="glow-dot"></span>Online</div></div>',
+        unsafe_allow_html=True,
+    )
+    c2.markdown(
+        '<div class="glass"><div class="stat-label">Inputs needed</div>'
+        '<div class="stat-value">19 fields</div></div>',
+        unsafe_allow_html=True,
+    )
+    c3.markdown(
+        '<div class="glass"><div class="stat-label">You get</div>'
+        '<div class="stat-value">Risk score + tips</div></div>',
+        unsafe_allow_html=True,
+    )
+
+    st.write("")
+    st.write("")
+    st.subheader("How it works")
+    st.markdown(
+        """
+<div class="flow">
+  <div class="glass"><div class="flow-icon">🧑</div><h4>Describe the customer</h4>
+  <p>Fill in personal details, the services they use and how they pay.</p></div>
+  <div class="glass"><div class="flow-icon">📡</div><h4>Get a risk score</h4>
+  <p>The model returns a churn probability with a low, medium or high risk level.</p></div>
+  <div class="glass"><div class="flow-icon">🎯</div><h4>Act on it</h4>
+  <p>Read the suggested retention steps based on this customer's profile.</p></div>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
+
+    st.write("")
+    st.write("")
+    st.button("Predict a customer", on_click=go_to, args=("Predict churn",))
+
+# --------------------------------------------------
+# PREDICT
+# --------------------------------------------------
+elif page == "Predict churn":
+    hero(
+        "Predict churn",
+        "Fill in the customer's details, then select Predict churn at the bottom.",
+    )
+
+    with st.form("customer_prediction_form"):
+
+        section("🧑", "Customer profile", "Who the customer is.")
+        c1, c2, c3, c4 = st.columns(4)
+        gender = c1.selectbox("Gender", ["Male", "Female"])
+        SeniorCitizen = c2.selectbox(
+            "Senior citizen", [0, 1], format_func=lambda x: "Yes" if x else "No"
         )
-    else:
-        st.info("No prediction history available yet.")
+        Partner = c3.selectbox("Partner", ["Yes", "No"])
+        Dependents = c4.selectbox("Dependents", ["Yes", "No"])
 
-except Exception as e:
-    st.error(f"History Error: {e}")
+        tenure = st.number_input("Tenure (months)", min_value=0, max_value=100, value=12)
+
+        st.divider()
+        section("📶", "Services", "What the customer currently subscribes to.")
+        c1, c2, c3 = st.columns(3)
+        PhoneService = c1.selectbox("Phone service", ["Yes", "No"])
+        MultipleLines = c2.selectbox("Multiple lines", ["Yes", "No", "No phone service"])
+        InternetService = c3.selectbox("Internet service", ["DSL", "Fiber optic", "No"])
+
+        c1, c2, c3 = st.columns(3)
+        OnlineSecurity = c1.selectbox("Online security", ["Yes", "No", "No internet service"])
+        OnlineBackup = c2.selectbox("Online backup", ["Yes", "No", "No internet service"])
+        DeviceProtection = c3.selectbox("Device protection", ["Yes", "No", "No internet service"])
+
+        c1, c2, c3 = st.columns(3)
+        TechSupport = c1.selectbox("Tech support", ["Yes", "No", "No internet service"])
+        StreamingTV = c2.selectbox("Streaming TV", ["Yes", "No", "No internet service"])
+        StreamingMovies = c3.selectbox("Streaming movies", ["Yes", "No", "No internet service"])
+
+        st.divider()
+        section("💳", "Billing", "Contract terms and what they pay.")
+        c1, c2 = st.columns(2)
+        Contract = c1.selectbox("Contract", ["Month-to-month", "One year", "Two year"])
+        PaperlessBilling = c2.selectbox("Paperless billing", ["Yes", "No"])
+
+        PaymentMethod = st.selectbox(
+            "Payment method",
+            [
+                "Electronic check",
+                "Mailed check",
+                "Bank transfer (automatic)",
+                "Credit card (automatic)",
+            ],
+        )
+
+        c1, c2 = st.columns(2)
+        MonthlyCharges = c1.number_input("Monthly charges", min_value=0.0, value=50.0)
+        TotalCharges = c2.number_input("Total charges", min_value=0.0, value=600.0)
+
+        st.write("")
+        submitted = st.form_submit_button("Predict churn", use_container_width=True)
+
+    # ---------------- prediction logic (unchanged) ----------------
+    if submitted:
+
+        TotalServices = sum(
+            [
+                PhoneService == "Yes",
+                MultipleLines == "Yes",
+                OnlineSecurity == "Yes",
+                OnlineBackup == "Yes",
+                DeviceProtection == "Yes",
+                TechSupport == "Yes",
+                StreamingTV == "Yes",
+                StreamingMovies == "Yes",
+            ]
+        )
+
+        HasInternet = int(InternetService != "No")
+        HasContract = int(Contract != "Month-to-month")
+        AverageMonthlyValue = TotalCharges / max(tenure, 1)
+
+        TenureGroup = "New" if tenure <= 12 else "Medium" if tenure <= 36 else "Long"
+        MonthlyChargePerService = MonthlyCharges / max(TotalServices, 1)
+
+        customer = pd.DataFrame(
+            [
+                {
+                    "gender": gender,
+                    "SeniorCitizen": SeniorCitizen,
+                    "Partner": Partner,
+                    "Dependents": Dependents,
+                    "tenure": tenure,
+                    "PhoneService": PhoneService,
+                    "MultipleLines": MultipleLines,
+                    "InternetService": InternetService,
+                    "OnlineSecurity": OnlineSecurity,
+                    "OnlineBackup": OnlineBackup,
+                    "DeviceProtection": DeviceProtection,
+                    "TechSupport": TechSupport,
+                    "StreamingTV": StreamingTV,
+                    "StreamingMovies": StreamingMovies,
+                    "Contract": Contract,
+                    "PaperlessBilling": PaperlessBilling,
+                    "PaymentMethod": PaymentMethod,
+                    "MonthlyCharges": MonthlyCharges,
+                    "TotalCharges": TotalCharges,
+                    "TotalServices": TotalServices,
+                    "HasInternet": HasInternet,
+                    "HasContract": HasContract,
+                    "AverageMonthlyValue": AverageMonthlyValue,
+                    "TenureGroup": TenureGroup,
+                    "MonthlyChargePerService": MonthlyChargePerService,
+                }
+            ]
+        )
+
+        prediction = model.predict(customer)[0]
+        probability = (
+            float(model.predict_proba(customer)[0][1])
+            if hasattr(model, "predict_proba")
+            else None
+        )
+
+        # ---------------- result display ----------------
+        st.write("")
+        st.subheader("Result")
+
+        churn = prediction == 1
+        pct = probability * 100 if probability is not None else (100 if churn else 0)
+
+        if pct < 30:
+            level, css, color = "Low risk", "low", "#34D399"
+        elif pct < 60:
+            level, css, color = "Medium risk", "mid", "#FBBF24"
+        else:
+            level, css, color = "High risk", "high", "#FB7185"
+
+        verdict = "Likely to leave" if churn else "Likely to stay"
+        sub = (
+            "This customer's profile matches those who cancel. Reach out soon."
+            if churn
+            else "This customer's profile matches those who stay. Keep the service steady."
+        )
+        cap = "churn probability" if probability is not None else "model verdict"
+        num = f"{pct:.0f}%" if probability is not None else ("Churn" if churn else "Stay")
+
+        st.markdown(
+            f"""
+<div class="result">
+  <div class="gauge" style="background: conic-gradient({color} {pct * 3.6}deg, rgba(255,255,255,.09) 0deg);
+       box-shadow: 0 0 50px {color}55;">
+    <div class="gauge-inner">
+      <div class="gauge-num">{num}</div>
+      <div class="gauge-cap">{cap}</div>
+    </div>
+  </div>
+  <div>
+    <span class="badge {css}">{level}</span>
+    <div class="verdict">{verdict}</div>
+    <div class="verdict-sub">{sub}</div>
+  </div>
+</div>
+""",
+            unsafe_allow_html=True,
+        )
+
+        # ---------------- charts ----------------
+        st.write("")
+        st.subheader("Risk breakdown")
+        ch1, ch2 = st.columns(2)
+        with ch1:
+            st.caption("Stay vs leave probability (%)")
+            st.bar_chart(pd.DataFrame({"%": [100 - pct, pct]}, index=["Stay", "Leave"]))
+        with ch2:
+            st.caption("Top factors the model relies on (global importance)")
+            factors = top_factors(model)
+            if factors is not None:
+                st.bar_chart(factors, horizontal=True)
+            else:
+                st.caption("Feature importance isn't available for this model.")
+
+        # ---------------- retention suggestions ----------------
+        tips = []
+        if Contract == "Month-to-month":
+            tips.append("<b>Offer a longer contract.</b> Month-to-month customers can cancel at any time. A discount for a one or two year plan locks in loyalty.")
+        if InternetService != "No" and OnlineSecurity == "No":
+            tips.append("<b>Add online security.</b> A free trial gives them one more reason to stay.")
+        if InternetService != "No" and TechSupport == "No":
+            tips.append("<b>Include tech support.</b> Customers without support leave more often.")
+        if PaymentMethod == "Electronic check":
+            tips.append("<b>Move them to automatic payment.</b> Bank transfer or card autopay reduces billing friction.")
+        if InternetService == "Fiber optic" and MonthlyCharges > 80:
+            tips.append("<b>Review their price.</b> High monthly charges on fiber are a common reason to switch.")
+        if tenure <= 12:
+            tips.append("<b>Check in early.</b> New customers are the most likely to leave in the first year.")
+
+        if churn and tips:
+            st.write("")
+            st.subheader("Suggested next steps")
+            for t in tips[:4]:
+                st.markdown(f'<div class="tip">{t}</div>', unsafe_allow_html=True)
+        elif not churn:
+            st.info("No action needed right now. Check this customer again if their plan or billing changes.")
+
+# --------------------------------------------------
+# ABOUT
+# --------------------------------------------------
+elif page == "About":
+    hero(
+        "About this project",
+        "A machine learning app that flags customers who may cancel, so a team can step in before they do.",
+    )
+
+    c1, c2 = st.columns(2)
+    c1.markdown(
+        '<div class="glass"><h4>Built with</h4>'
+        "<p>Python, Streamlit, Pandas and Scikit-learn.</p></div>",
+        unsafe_allow_html=True,
+    )
+    c2.markdown(
+        '<div class="glass"><h4>Goal</h4>'
+        "<p>Spot likely churn early and help businesses keep more of their customers.</p></div>",
+        unsafe_allow_html=True,
+    )
+
+    st.write("")
+    st.write("")
+    st.subheader("Meet the developers")
+    st.write("")
+
+    TEAM = [
+        (
+            "S",
+            "Sandeep Kumar Yadav",
+            "Lead Developer",
+            "Led the project from idea to working app. Designed the ML pipeline, "
+            "trained the churn model and built the Streamlit interface.",
+            ["Machine learning", "Model training", "Streamlit app"],
+        ),
+        (
+            "A",
+            "Aditya Yadav",
+            "Developer",
+            "Worked on data preparation and testing the model's predictions.",
+            ["Data prep", "Testing"],
+        ),
+        (
+            "A",
+            "Abhinav Yadav",
+            "Developer",
+            "Worked on interface testing, documentation and project support.",
+            ["UI testing", "Documentation"],
+        ),
+    ]
+
+    cards = ""
+    for initial, name, role, desc, skills in TEAM:
+        chips = "".join(f'<span class="chip">{s}</span>' for s in skills)
+        cards += (
+            '<div class="team-card">'
+            f'<div class="avatar-lg">{initial}</div>'
+            f'<span class="lead-role">{role}</span>'
+            f'<div class="lead-name">{name}</div>'
+            f"<p>{desc}</p>"
+            f'<div class="chips">{chips}</div>'
+            "</div>"
+        )
+
+    st.markdown(f'<div class="team-grid">{cards}</div>', unsafe_allow_html=True)
